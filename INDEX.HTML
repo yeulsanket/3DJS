@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Case Study: The CoinDCX Hack of July 2025</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a202c;
+            color: #e2e8f0;
+            overflow-x: hidden;
+            cursor: none;
+        }
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: -1;
+        }
+        .cursor {
+            position: fixed;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%);
+        }
+        #custom-cursor {
+            width: 24px;
+            height: 24px;
+            border: 2px solid #00e5ff;
+            transition: width 0.2s ease-out, height 0.2s ease-out, background-color 0.2s ease-out;
+            backdrop-filter: invert(1);
+        }
+        #cursor-trail {
+            width: 24px;
+            height: 24px;
+            background-color: rgba(0, 229, 255, 0.3);
+            filter: blur(4px);
+        }
+        #custom-cursor.grow {
+            width: 50px;
+            height: 50px;
+            background-color: rgba(0, 229, 255, 0.15);
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 350px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+        .animated-header h1 {
+            animation: fadeInDown 0.8s ease-out forwards;
+        }
+        .animated-header p {
+            animation: fadeInDown 0.8s ease-out 0.2s forwards;
+            opacity: 0;
+        }
+        .kpi-card, .lesson-card, .content-card {
+            background-color: rgba(45, 55, 72, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            opacity: 0;
+            transform: translateY(30px);
+            transition: transform 0.6s ease-out, box-shadow 0.3s ease, border-color 0.3s ease, opacity 0.6s ease-out;
+        }
+        .kpi-card.is-visible, .lesson-card.is-visible, .content-card.is-visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .kpi-card:hover, .lesson-card:hover, .content-card:hover {
+            transform: translateY(-10px) scale(1.03);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+            border-color: rgba(0, 229, 255, 0.7);
+        }
+        .flowchart-step {
+            background: linear-gradient(145deg, #7a7cff, #6264d8);
+            min-width: 120px;
+            text-align: center;
+            padding: 0.75rem 1rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            flex-shrink: 0;
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: transform 0.2s ease;
+        }
+        .flowchart-step:hover {
+            transform: scale(1.05);
+        }
+        .flowchart-arrow {
+            color: #00e5ff;
+            font-size: 2rem;
+            line-height: 1;
+            margin: 0 1rem;
+            opacity: 0.7;
+        }
+        .timeline-bar {
+            position: relative;
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+        }
+        .timeline-marker {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px solid #00e5ff;
+            background-color: #1a202c;
+            transition: transform 0.5s ease-out;
+        }
+        .timeline-marker.is-visible {
+            transform: translate(-50%, -50%) scale(1);
+        }
+        .timeline-event {
+            position: absolute;
+            top: 25px;
+            transform: translateX(-50%);
+            width: 150px;
+            font-size: 0.75rem;
+            text-align: center;
+            color: #cbd5e1;
+        }
+        .timeline-event::before {
+            content: '';
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 2px;
+            height: 8px;
+            background-color: #00e5ff;
+            opacity: 0.5;
+        }
+        .section-title {
+            text-shadow: 0 0 15px rgba(0, 229, 255, 0.2);
+        }
+    </style>
+</head>
+<body class="antialiased">
+    <canvas id="bg-canvas"></canvas>
+    <div id="cursor-trail" class="cursor"></div>
+    <div id="custom-cursor" class="cursor"></div>
+
+    <div class="container mx-auto p-4 md:p-8 relative z-10">
+
+        <header class="animated-header text-center mb-16 md:mb-24">
+            <h1 class="text-5xl md:text-7xl font-black tracking-tight text-white mb-3 bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">The CoinDCX Heist</h1>
+            <p class="text-lg md:text-xl font-light text-slate-300 max-w-3xl mx-auto">A Simple Guide to the $44.2M Hack in July 2025</p>
+        </header>
+
+        <section id="overview" class="mb-16 md:mb-24">
+            <h2 class="text-3xl md:text-4xl font-bold text-center mb-4 text-white section-title">What Happened in Short</h2>
+            <p class="max-w-3xl mx-auto text-center text-slate-300 mb-12">
+                On July 19, 2025, hackers attacked one of India's biggest crypto exchanges. A lot of money was stolen, but the event showed how the exchange protected its users and handled the emergency. Here are the most important numbers from the hack.
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div class="kpi-card rounded-lg p-6 text-center">
+                    <div class="text-5xl font-extrabold text-red-500 mb-2">~$44.2M</div>
+                    <div class="text-base font-semibold text-slate-200 uppercase tracking-wider">Total Stolen</div>
+                    <p class="text-sm text-slate-400 mt-1">From the company's own wallet, not from customer accounts.</p>
+                </div>
+                <div class="kpi-card rounded-lg p-6 text-center" style="transition-delay: 0.1s;">
+                    <div class="text-5xl font-extrabold text-cyan-400 mb-2">$0</div>
+                    <div class="text-base font-semibold text-slate-200 uppercase tracking-wider">Customer Loss</div>
+                    <p class="text-sm text-slate-400 mt-1">Separate, offline wallets worked perfectly to protect users.</p>
+                </div>
+                <div class="kpi-card rounded-lg p-6 text-center" style="transition-delay: 0.2s;">
+                    <div class="text-5xl font-extrabold text-red-500 mb-2">17 Hours</div>
+                    <div class="text-base font-semibold text-slate-200 uppercase tracking-wider">Disclosure Time</div>
+                    <p class="text-sm text-slate-400 mt-1">The time between the hack and the official announcement.</p>
+                </div>
+                <div class="kpi-card rounded-lg p-6 text-center" style="transition-delay: 0.3s;">
+                    <div class="text-5xl font-extrabold text-cyan-400 mb-2">100%</div>
+                    <div class="text-base font-semibold text-slate-200 uppercase tracking-wider">Loss Covered</div>
+                    <p class="text-sm text-slate-400 mt-1">CoinDCX used its own money to cover the entire stolen amount.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="attack-anatomy" class="mb-16 md:mb-24">
+            <h2 class="text-3xl md:text-4xl font-bold text-center mb-4 text-white section-title">How the Hackers Did It</h2>
+            <p class="max-w-3xl mx-auto text-center text-slate-300 mb-12">
+                This wasn't a random attack. It was a planned, step-by-step heist. Experts tracked how the hackers got in, stole the money, and tried to hide it. Most believe a skilled group called the Lazarus Group was behind it.
+            </p>
+            <div class="content-card rounded-lg shadow-lg p-6 md:p-8 mb-12">
+                <h3 class="text-xl font-bold text-center mb-8 text-white">The Hackers' Plan of Attack</h3>
+                <div class="flex items-center justify-center overflow-x-auto pb-4">
+                    <div class="flex items-center">
+                        <div class="flowchart-step"><strong>1. Spying</strong><br><span class="text-xs opacity-70">(July 16)</span></div>
+                        <div class="flowchart-arrow">&rarr;</div>
+                        <div class="flowchart-step"><strong>2. Breaking In</strong><br><span class="text-xs opacity-70">(Server Hack)</span></div>
+                        <div class="flowchart-arrow">&rarr;</div>
+                        <div class="flowchart-step"><strong>3. Stealing</strong><br><span class="text-xs opacity-70">(Wallet Drain)</span></div>
+                        <div class="flowchart-arrow">&rarr;</div>
+                        <div class="flowchart-step"><strong>4. Hiding</strong><br><span class="text-xs opacity-70">(Coin Swaps)</span></div>
+                        <div class="flowchart-arrow">&rarr;</div>
+                        <div class="flowchart-step"><strong>5. Escaping</strong><br><span class="text-xs opacity-70">(Cross-Chain)</span></div>
+                    </div>
+                </div>
+            </div>
+            <div class="content-card rounded-lg shadow-lg p-6 md:p-8">
+                <h3 class="text-xl font-bold text-center mb-2 text-white">Where the Stolen Money Ended Up</h3>
+                <p class="text-sm text-center text-slate-400 mb-6">After trying to hide the money, the hackers put the stolen crypto into two main wallets, holding about $27.6 million in Solana (SOL) and $15.7 million in Ethereum (ETH).</p>
+                <div class="chart-container">
+                    <canvas id="fundsCompositionChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section id="crisis-management" class="mb-16 md:mb-24">
+            <h2 class="text-3xl md:text-4xl font-bold text-center mb-4 text-white section-title">How CoinDCX Handled the Hack</h2>
+            <p class="max-w-3xl mx-auto text-center text-slate-300 mb-12">
+                CoinDCX's response was a mix of good and bad. They were great at protecting user money and stopping the hack internally. But their public communication was slow, which made many users lose trust.
+            </p>
+            <div class="content-card rounded-lg shadow-lg p-6 md:p-8 mb-12">
+                <h3 class="text-xl font-bold text-center mb-8 text-white">Timeline: Hackers vs. Company Announcement</h3>
+                <div class="space-y-12">
+                    <div>
+                        <p class="font-semibold mb-3 text-red-400">What the Hackers Were Doing</p>
+                        <div class="timeline-bar bg-red-900/50">
+                            <div class="timeline-marker" style="left: 1%;"></div>
+                            <div class="timeline-event" style="left: 1%;"><strong>4:00 AM</strong><br>Broke In & Stole</div>
+                            <div class="timeline-marker" style="left: 50%;"></div>
+                            <div class="timeline-event" style="left: 50%;"><strong>All Day</strong><br>Hiding the Money</div>
+                            <div class="timeline-marker" style="left: 99%;"></div>
+                            <div class="timeline-event" style="left: 99%;"><strong>9:00 PM</strong><br>Spotted by Expert</div>
+                        </div>
+                    </div>
+                    <div>
+                        <p class="font-semibold mb-3 text-sky-400">What CoinDCX Told the Public</p>
+                        <div class="timeline-bar bg-sky-900/50">
+                             <div class="timeline-marker" style="left: 1%;"></div>
+                             <div class="timeline-event" style="left: 1%;"><strong>4:00 AM</strong><br>Found Hack Internally</div>
+                             <div class="timeline-event" style="left: 50%;"><strong>17 Hours of Silence</strong></div>
+                             <div class="timeline-marker" style="left: 99.5%;"></div>
+                             <div class="timeline-event" style="left: 99.5%;"><strong>9:10 PM</strong><br>Official Announcement</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="content-card rounded-lg shadow-lg p-6 md:p-8">
+                <h3 class="text-xl font-bold text-center mb-2 text-white">Report Card: What Went Right vs. Wrong</h3>
+                 <p class="text-sm text-center text-slate-400 mb-6">The company did well on money issues but poorly on being open and honest right away. This chart shows the good and the bad parts of their response.</p>
+                <div class="chart-container">
+                    <canvas id="responseScorecardChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section id="comparison" class="mb-16 md:mb-24">
+            <h2 class="text-3xl md:text-4xl font-bold text-center mb-4 text-white section-title">CoinDCX vs. WazirX: A Tale of Two Hacks</h2>
+            <p class="max-w-3xl mx-auto text-center text-slate-300 mb-12">
+                The CoinDCX hack happened about a year after a bigger hack at WazirX. Looking at both, we can see that Indian crypto exchanges have gotten much better at protecting their users.
+            </p>
+            <div class="content-card rounded-lg shadow-lg p-6 md:p-8">
+                <h3 class="text-xl font-bold text-center mb-2 text-white">How Users Were Affected</h3>
+                <p class="text-sm text-center text-slate-400 mb-6">This chart shows the different results for users in each hack. The biggest difference was whose money got stolen: CoinDCX's own money versus WazirX's customer money.</p>
+                <div class="chart-container">
+                    <canvas id="comparisonChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section id="lessons" class="mb-16 md:mb-24">
+            <h2 class="text-3xl md:text-4xl font-bold text-center mb-4 text-white section-title">Lessons Learned & How to Be Safer</h2>
+            <p class="max-w-3xl mx-auto text-center text-slate-300 mb-12">
+                The CoinDCX hack teaches important lessons for everyone in crypto. To be safer, companies need to improve their internal security, use a "trust no one" approach, and be more open with users.
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div class="lesson-card rounded-lg p-6">
+                    <div class="text-4xl mb-4">🛡️</div>
+                    <h4 class="font-bold text-lg mb-2 text-white">Trust No One Inside</h4>
+                    <p class="text-sm text-slate-300">Just protecting the outside isn't enough. Watch all activity inside the company's systems, because that's where hackers are now targeting.</p>
+                </div>
+                <div class="lesson-card rounded-lg p-6" style="transition-delay: 0.1s;">
+                    <div class="text-4xl mb-4">🔑</div>
+                    <h4 class="font-bold text-lg mb-2 text-white">Use Safer Wallets</h4>
+                    <p class="text-sm text-slate-300">Don't rely on one person or system to move money. Use wallets that need multiple approvals, so one hack can't cause a big loss.</p>
+                </div>
+                <div class="lesson-card rounded-lg p-6" style="transition-delay: 0.2s;">
+                    <div class="text-4xl mb-4">🧠</div>
+                    <h4 class="font-bold text-lg mb-2 text-white">Use Smart Monitoring</h4>
+                    <p class="text-sm text-slate-300">Use smart computer programs (AI) to spot weird activity with money in real-time. This can stop a hack before it gets big.</p>
+                </div>
+                <div class="lesson-card rounded-lg p-6" style="transition-delay: 0.3s;">
+                    <div class="text-4xl mb-4">📢</div>
+                    <h4 class="font-bold text-lg mb-2 text-white">Be Open and Fast</h4>
+                    <p class="text-sm text-slate-300">When something bad happens, tell people right away. Being honest and quick builds trust, even when there's bad news.</p>
+                </div>
+            </div>
+        </section>
+
+        <footer class="text-center text-slate-400 text-sm mt-16 border-t border-white/10 pt-8">
+            <p>Infographic based on the "Case Study: The $44M CoinDCX Heist of July 2025" analysis.</p>
+            <p class="mt-1">Visualizations by Chart.js & Tailwind CSS. No SVG or Mermaid JS used.</p>
+            <p class="mt-4 text-slate-500 text-base font-semibold">Made by Sanket Yeul</p>
+        </footer>
+
+    </div>
+
+    <script>
+        const tooltipTitleCallback = (tooltipItems) => {
+            const item = tooltipItems[0];
+            let label = item.chart.data.labels[item.dataIndex];
+            if (Array.isArray(label)) {
+                return label.join(' ');
+            }
+            return label;
+        };
+        
+        const wrapLabel = (label, maxLength = 16) => {
+            if (label.length <= maxLength) {
+                return label;
+            }
+            const words = label.split(' ');
+            const lines = [];
+            let currentLine = '';
+            for (const word of words) {
+                if ((currentLine + ' ' + word).trim().length > maxLength) {
+                    lines.push(currentLine.trim());
+                    currentLine = word;
+                } else {
+                    currentLine = (currentLine + ' ' + word).trim();
+                }
+            }
+            if (currentLine) {
+                lines.push(currentLine.trim());
+            }
+            return lines;
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const chartColors = {
+                color1: '#7a7cff',
+                color2: '#ef4444',
+                color3: '#00e5ff',
+                gridColor: 'rgba(255, 255, 255, 0.1)',
+                textColor: '#e2e8f0'
+            };
+
+            const defaultFont = {
+                family: 'Inter',
+                size: 12
+            };
+
+            Chart.defaults.font = defaultFont;
+
+            new Chart(document.getElementById('fundsCompositionChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Solana (SOL)', 'Ethereum (ETH)'],
+                    datasets: [{
+                        label: 'Value in $M',
+                        data: [27.6, 15.7],
+                        backgroundColor: [chartColors.color1, chartColors.color3],
+                        borderColor: '#1a202c',
+                        borderWidth: 5,
+                        hoverOffset: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '60%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                color: chartColors.textColor,
+                                font: { size: 14 },
+                                padding: 20
+                            }
+                        },
+                        tooltip: {
+                            callbacks: { title: tooltipTitleCallback },
+                            bodyFont: { size: 14 },
+                            titleFont: { size: 16, weight: 'bold' }
+                        }
+                    }
+                }
+            });
+
+            new Chart(document.getElementById('responseScorecardChart'), {
+                type: 'bar',
+                data: {
+                    labels: ['Protecting Money', 'Stopping the Hack', 'Keeping Site Running', 'Being Open & Honest', 'Controlling the Story'],
+                    datasets: [{
+                        label: 'Effectiveness Score',
+                        data: [95, 85, 70, -80, -90],
+                        backgroundColor: (context) => {
+                            const value = context.raw;
+                            return value >= 0 ? 'rgba(0, 229, 255, 0.7)' : 'rgba(239, 68, 68, 0.7)';
+                        },
+                        borderColor: (context) => {
+                            const value = context.raw;
+                            return value >= 0 ? chartColors.color3 : chartColors.color2;
+                        },
+                        borderWidth: 1,
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y',
+                    scales: {
+                        x: {
+                            grid: { color: chartColors.gridColor },
+                            ticks: { 
+                                color: chartColors.textColor,
+                                callback: (value) => value + '%'
+                            }
+                        },
+                        y: {
+                            grid: { display: false },
+                            ticks: { color: chartColors.textColor, font: {size: 14} }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: { 
+                                title: tooltipTitleCallback,
+                                label: (context) => `${context.raw}% Effective`
+                            }
+                        }
+                    }
+                }
+            });
+
+            const comparisonLabels = [
+                wrapLabel('Amount Stolen ($M)'),
+                wrapLabel('Direct User Funds Lost ($M)'),
+                wrapLabel('Site Shut Down? (1=Yes, 0=No)')
+            ];
+
+            new Chart(document.getElementById('comparisonChart'), {
+                type: 'bar',
+                data: {
+                    labels: comparisonLabels,
+                    datasets: [
+                        {
+                            label: 'WazirX (2024)',
+                            data: [235, 235, 1],
+                            backgroundColor: 'rgba(239, 68, 68, 0.7)',
+                            borderColor: chartColors.color2,
+                            borderWidth: 1,
+                            borderRadius: 4
+                        },
+                        {
+                            label: 'CoinDCX (2025)',
+                            data: [44.2, 0, 0],
+                            backgroundColor: 'rgba(0, 229, 255, 0.7)',
+                            borderColor: chartColors.color3,
+                            borderWidth: 1,
+                            borderRadius: 4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: chartColors.textColor, font: {size: 14} }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: chartColors.gridColor },
+                            ticks: { color: chartColors.textColor }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: chartColors.textColor, font: { size: 14 }, padding: 20 }
+                        },
+                        tooltip: {
+                            callbacks: { title: tooltipTitleCallback }
+                        }
+                    }
+                }
+            });
+            
+            // Custom Cursor and Hover Effect
+            const cursor = document.getElementById('custom-cursor');
+            const cursorTrail = document.getElementById('cursor-trail');
+            const interactiveElements = document.querySelectorAll('.kpi-card, .lesson-card, .content-card, .flowchart-step');
+
+            let cursorX = 0, cursorY = 0;
+            let trailX = 0, trailY = 0;
+            let targetX = 0, targetY = 0;
+            
+            const lerp = (start, end, amt) => (1 - amt) * start + amt * end;
+
+            window.addEventListener('mousemove', e => {
+                targetX = e.clientX;
+                targetY = e.clientY;
+            });
+
+            const animateCursor = () => {
+                cursorX = lerp(cursorX, targetX, 0.25);
+                cursorY = lerp(cursorY, targetY, 0.25);
+                trailX = lerp(trailX, targetX, 0.12);
+                trailY = lerp(trailY, targetY, 0.12);
+
+                cursor.style.left = cursorX + 'px';
+                cursor.style.top = cursorY + 'px';
+                cursorTrail.style.left = trailX + 'px';
+                cursorTrail.style.top = trailY + 'px';
+                
+                requestAnimationFrame(animateCursor);
+            }
+            animateCursor();
+
+            interactiveElements.forEach(el => {
+                el.addEventListener('mouseenter', () => {
+                    cursor.classList.add('grow');
+                });
+                el.addEventListener('mouseleave', () => {
+                    cursor.classList.remove('grow');
+                });
+            });
+
+            // Scroll Animation Effect
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('is-visible');
+                        if (!entry.target.classList.contains('timeline-marker')) {
+                           observer.unobserve(entry.target);
+                        }
+                    }
+                });
+            }, {
+                threshold: 0.1
+            });
+
+            const elementsToAnimate = document.querySelectorAll('.kpi-card, .lesson-card, .content-card, .timeline-marker');
+            elementsToAnimate.forEach(el => {
+                observer.observe(el);
+            });
+        });
+
+        // Three.js Background Effect
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({
+            canvas: document.querySelector('#bg-canvas'),
+            alpha: true
+        });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
+        scene.add(ambientLight);
+
+        // Sun
+        const sunGeometry = new THREE.SphereGeometry(0.8, 32, 32);
+        const sunMaterial = new THREE.MeshBasicMaterial({ color: 0xffddaa, wireframe: true });
+        const sun = new THREE.Mesh(sunGeometry, sunMaterial);
+        scene.add(sun);
+        const sunLight = new THREE.PointLight(0xffddaa, 1.5, 100);
+        sun.add(sunLight);
+
+        // Planets / Moons
+        const planets = [];
+        const planetData = [
+            { size: 0.2, color: 0x88aaff, distance: 2.5, speed: 0.005 },
+            { size: 0.4, color: 0xff8888, distance: 4, speed: 0.002 },
+            { size: 0.15, color: 0xaaffaa, distance: 5.5, speed: 0.001 }
+        ];
+
+        planetData.forEach(data => {
+            const planetGeometry = new THREE.SphereGeometry(data.size, 16, 16);
+            const planetMaterial = new THREE.MeshStandardMaterial({ color: data.color, roughness: 0.8, wireframe: true });
+            const planet = new THREE.Mesh(planetGeometry, planetMaterial);
+            
+            const pivot = new THREE.Object3D();
+            pivot.add(planet);
+            scene.add(pivot);
+            
+            planet.position.x = data.distance;
+            
+            planets.push({ mesh: planet, pivot: pivot, speed: data.speed });
+        });
+
+        // Starfield
+        const particleCount = 2000;
+        const particles = new THREE.BufferGeometry();
+        const positions = new Float32Array(particleCount * 3);
+        
+        for(let i = 0; i < particleCount * 3; i++) {
+            positions[i] = (Math.random() - 0.5) * 25;
+        }
+        
+        particles.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        
+        const particleMaterial = new THREE.PointsMaterial({
+            size: 0.02,
+            color: 0x00e5ff,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            opacity: 0.7
+        });
+        
+        const particleSystem = new THREE.Points(particles, particleMaterial);
+        scene.add(particleSystem);
+
+        const mouse = new THREE.Vector2();
+        window.addEventListener('mousemove', (event) => {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+        });
+
+        // Scroll-based animation
+        window.addEventListener('scroll', () => {
+            const scrollTop = document.documentElement.scrollTop;
+            const scrollHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+            const scrollPercent = scrollTop / scrollHeight;
+
+            // Rotate the entire scene for a "break-up" effect on scroll
+            scene.rotation.z = scrollPercent * Math.PI * 0.2;
+            
+            // Parallax effect for the canvas
+            renderer.domElement.style.transform = `translateY(${scrollTop * 0.4}px)`;
+        });
+
+        camera.position.z = 8;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            particleSystem.rotation.y += 0.0002;
+            sun.rotation.y += 0.001;
+
+            planets.forEach(p => {
+                p.pivot.rotation.y += p.speed;
+                p.mesh.rotation.y += 0.01;
+            });
+
+            camera.position.x += (mouse.x * 1.5 - camera.position.x) * 0.02;
+            camera.position.y += (mouse.y * 1.5 - camera.position.y) * 0.02;
+            camera.lookAt(scene.position);
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+
+</body>
+</html>
